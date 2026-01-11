@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>HB Smart Promo - User</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+body { font-family: Arial, sans-serif; background:#f2f4f8; padding:15px; }
+h2,h3 { text-align:center; }
+.card { background:#fff; padding:12px; border-radius:8px; margin-bottom:12px; }
+input, button, textarea, select { width:100%; padding:6px; margin-top:4px; border-radius:6px; border:1px solid #ccc; font-size:12px; }
+button { background:#0a7cff; color:#fff; border:none; cursor:pointer; padding:4px 6px; font-size:11px; }
+.task-card, .messages-box { border:1px solid #ddd; padding:6px; margin-bottom:8px; border-radius:6px; }
+.messages-box { max-height:200px; overflow-y:auto; background:#fafafa; }
+.navbar { display:flex; justify-content:space-between; margin-bottom:10px; flex-wrap:wrap; gap:4px; }
+.notification { background:#fffae6; padding:6px; border:1px solid #ffc107; border-radius:6px; margin-bottom:10px; display:none; }
+.hidden { display:none; }
+#userGuideContent { background:#e3f2fd; padding:8px; border-radius:6px; margin-bottom:10px; display:none; }
+.share-buttons button { background:#25D366; margin:2px; }
+</style>
+</head>
+<body>
+
+<h2>🚀 HB Smart Promo Platform</h2>
+<div class="notification" id="notification"></div>
+
+<!-- AUTH ONLY -->
+<div class="card" id="authBox">
+  <input id="name" placeholder="Full Name">
+  <input id="phone" placeholder="Phone Number">
+  <button id="registerBtn">Login / Register</button>
+</div>
+
+<!-- EVERYTHING ELSE IS HIDDEN UNTIL BUTTON CLICK -->
+<div id="appContent" class="hidden">
+  <button id="showDashboardBtn">Dashboard</button>
+  <button id="showTasksBtn">Tasks</button>
+  <button id="showProfileBtn">Profile</button>
+  <button id="showSupportBtn">Messages from Support</button>
+  <button id="showGuideBtn">User Guide & Terms</button>
+  <button id="logoutBtn">Logout</button>
+
+  <!-- DASHBOARD -->
+  <div class="card hidden" id="dashboard">
+    <h3>Welcome, <span id="uName"></span></h3>
+    <p>Clicks: <b id="clicks">0</b></p>
+    <p>Balance: K<b id="balance">0</b></p>
+    <p>Your Promo Link:</p>
+    <input id="refLink" readonly>
+    <button id="copyBtn">Copy Link</button>
+    <button id="withdrawBtn">Request Withdrawal</button>
+  </div>
+
+  <!-- TASKS -->
+  <div class="card hidden" id="tasksBox">
+    <h3>Available Tasks</h3>
+    <div id="tasksList"></div>
+  </div>
+
+  <!-- PROFILE -->
+  <div class="card hidden" id="profileBox">
+    <h3>Personal Information</h3>
+    <input id="profileName" placeholder="Full Name">
+    <input id="dob" type="date" placeholder="Date of Birth">
+    <input id="contact" placeholder="Contact Information">
+    <input id="location" placeholder="Location">
+    <input id="mobileMoney" placeholder="Mobile Money Line">
+    <button id="updateProfileBtn">Update Profile</button>
+  </div>
+
+  <!-- SUPPORT -->
+  <div class="card hidden" id="supportBox">
+    <h3>Messages from Support</h3>
+    <div class="messages-box" id="messagesBox"></div>
+    <textarea id="replyText" placeholder="Type your reply..."></textarea>
+    <button id="sendReplyBtn">Send Reply</button>
+  </div>
+
+  <!-- USER GUIDE & TERMS -->
+  <div class="card hidden" id="userGuideContent">
+    <h3>📖 User Guide & Terms and Conditions</h3>
+    <ul>
+      <li>Register or login with your phone number.</li>
+      <li>Share referral link to earn clicks and balance.</li>
+      <li>Complete tasks to earn rewards.</li>
+      <li>Request withdrawals when balance is enough.</li>
+      <li>All actions are subject to platform terms and conditions.</li>
+      <li>To share the app, use the social buttons below.</li>
+    </ul>
+    <div class="share-buttons">
+      <button onclick="shareApp('whatsapp')">Share on WhatsApp</button>
+      <button onclick="shareApp('facebook')">Share on Facebook</button>
+      <button onclick="shareApp('twitter')">Share on Twitter</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
+import { getDatabase, ref, set, get, update, push, onValue } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
+
+const firebaseConfig = { apiKey: "AIzaSyBV3Gq6_Xe_i6C1uX8LKKjk-sNy2K13bII", authDomain: "hb-live-chart.firebaseapp.com", databaseURL: "https://hb-live-chart-default-rtdb.firebaseio.com", projectId: "hb-live-chart", storageBucket: "hb-live-chart.appspot.com", messagingSenderId: "523823843592", appId: "1:523823843592:web:2c162475c40c2be9ed04bd" };
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+
+const PAY_PER_CLICK=1;
+const MIN_WITHDRAW=50;
+let uid = localStorage.getItem("uid");
+
+/* ELEMENTS */
+const authBox=document.getElementById("authBox"), registerBtn=document.getElementById("registerBtn"), appContent=document.getElementById("appContent"), showDashboardBtn=document.getElementById("showDashboardBtn"), showTasksBtn=document.getElementById("showTasksBtn"), showProfileBtn=document.getElementById("showProfileBtn"), showSupportBtn=document.getElementById("showSupportBtn"), showGuideBtn=document.getElementById("showGuideBtn"), logoutBtn=document.getElementById("logoutBtn"), dashboard=document.getElementById("dashboard"), uName=document.getElementById("uName"), clicks=document.getElementById("clicks"), balance=document.getElementById("balance"), refLink=document.getElementById("refLink"), copyBtn=document.getElementById("copyBtn"), withdrawBtn=document.getElementById("withdrawBtn"), tasksBox=document.getElementById("tasksBox"), tasksList=document.getElementById("tasksList"), profileBox=document.getElementById("profileBox"), profileName=document.getElementById("profileName"), dob=document.getElementById("dob"), contact=document.getElementById("contact"), locationInput=document.getElementById("location"), mobileMoney=document.getElementById("mobileMoney"), updateProfileBtn=document.getElementById("updateProfileBtn"), supportBox=document.getElementById("supportBox"), messagesBox=document.getElementById("messagesBox"), replyText=document.getElementById("replyText"), sendReplyBtn=document.getElementById("sendReplyBtn"), notification=document.getElementById("notification"), userGuideContent=document.getElementById("userGuideContent");
+
+function showNotification(msg){ notification.innerText=msg; notification.style.display="block"; setTimeout(()=>{notification.style.display="none";},3000); }
+
+/* REGISTER/LOGIN */
+registerBtn.addEventListener("click",async()=>{
+  const name=document.getElementById("name").value.trim();
+  const phone=document.getElementById("phone").value.trim();
+  if(!name||!phone)return alert("Fill all fields");
+
+  const usersSnap=await get(ref(db,"users"));
+  let existingUid=null;
+  usersSnap.forEach(s=>{if(s.val().phone===phone)existingUid=s.key;});
+  if(existingUid){ uid=existingUid; localStorage.setItem("uid",uid); loadUser(); return; }
+  uid="U"+Date.now(); localStorage.setItem("uid",uid);
+  await set(ref(db,"users/"+uid),{name,phone,clicks:0,balance:0});
+  loadUser();
+});
+
+/* LOAD USER */
+async function loadUser(){
+  if(!uid)return;
+  authBox.classList.add("hidden");
+  appContent.classList.remove("hidden");
+
+  const userRef=ref(db,"users/"+uid);
+  onValue(userRef,snap=>{
+    if(!snap.exists())return;
+    const u=snap.val();
+    uName.innerText=u.name;
+    clicks.innerText=u.clicks||0;
+    balance.innerText=u.balance||0;
+    refLink.value=location.origin+location.pathname+"?ref="+uid;
+
+    profileName.value=u.name||"";
+    dob.value=u.dob||"";
+    contact.value=u.contact||"";
+    locationInput.value=u.location||"";
+    mobileMoney.value=u.mobileMoney||"";
+  });
+
+  loadTasks();
+  loadSupportMessages();
+}
+
+/* TOGGLE ONE SECTION */
+function toggleSection(section){
+  [dashboard,tasksBox,profileBox,supportBox,userGuideContent].forEach(s=>{
+    if(s!==section) s.classList.add("hidden");
+  });
+  section.classList.toggle("hidden");
+}
+
+showDashboardBtn.onclick=()=>{toggleSection(dashboard);}
+showTasksBtn.onclick=()=>{toggleSection(tasksBox);}
+showProfileBtn.onclick=()=>{toggleSection(profileBox);}
+showSupportBtn.onclick=()=>{toggleSection(supportBox);}
+showGuideBtn.onclick=()=>{toggleSection(userGuideContent);}
+logoutBtn.onclick=()=>{localStorage.removeItem("uid"); location.reload();}
+
+/* COPY LINK */
+copyBtn.addEventListener("click",()=>{refLink.select(); document.execCommand("copy"); showNotification("Referral link copied!");});
+
+/* WITHDRAW */
+withdrawBtn.addEventListener("click",async()=>{
+  const snap=await get(ref(db,"users/"+uid));
+  const bal=snap.val().balance;
+  if(bal<MIN_WITHDRAW)return alert("Minimum withdrawal is K"+MIN_WITHDRAW);
+  await push(ref(db,"withdrawals"),{userId:uid,amount:bal,status:"pending",date:new Date().toISOString()});
+  await update(ref(db,"users/"+uid),{balance:0});
+  showNotification("Withdrawal requested");
+});
+
+/* LOAD TASKS */
+async function loadTasks(){
+  const snap=await get(ref(db,"tasks"));
+  tasksList.innerHTML="";
+  if(!snap.exists())return;
+  snap.forEach(s=>{
+    const task=s.val(); if(!task.active)return;
+    const div=document.createElement("div"); div.classList.add("task-card");
+    div.innerHTML=`<h4>${task.title}</h4><p>${task.description}</p><p>Reward: K${task.reward}</p>${task.url?`<p>Link: <a href='${task.url}' target='_blank'>Visit</a></p>`:""}<button id='task-${s.key}'>Complete Task</button>`;
+    tasksList.appendChild(div);
+
+    document.getElementById(`task-${s.key}`).addEventListener("click",async()=>{
+      await push(ref(db,"taskCompletions"),{taskId:s.key,userId:uid,timestamp:Date.now()});
+      const userSnap=await get(ref(db,"users/"+uid));
+      await update(ref(db,"users/"+uid),{balance:(userSnap.val().balance||0)+task.reward});
+      showNotification(`Task completed! K${task.reward} added.`);
+    });
+  });
+}
+
+/* PROFILE UPDATE */
+updateProfileBtn.addEventListener("click",async()=>{
+  await update(ref(db,"users/"+uid),{
+    name:profileName.value,
+    dob:dob.value,
+    contact:contact.value,
+    location:locationInput.value,
+    mobileMoney:mobileMoney.value
+  });
+  showNotification("Profile updated successfully");
+});
+
+/* SUPPORT */
+function loadSupportMessages(){
+  const msgsRef=ref(db,"messages");
+  onValue(msgsRef,snap=>{
+    messagesBox.innerHTML="";
+    snap.forEach(m=>{
+      const msg=m.val();
+      if((msg.fromId===uid && msg.toId==="admin") || (msg.fromId==="admin" && msg.toId===uid)){
+        const p=document.createElement("p");
+        p.innerText=(msg.fromId===uid?"You: ":"Admin: ")+msg.text;
+        messagesBox.appendChild(p);
+      }
+    });
+    messagesBox.scrollTop=messagesBox.scrollHeight;
+  });
+}
+
+sendReplyBtn.addEventListener("click",async()=>{
+  const text=replyText.value.trim();
+  if(!text)return;
+  await push(ref(db,"messages"),{fromId:uid,toId:"admin",text,timestamp:Date.now()});
+  replyText.value="";
+  showNotification("Reply sent");
+});
+
+/* SHARE APP */
+function shareApp(platform){
+  const url = encodeURIComponent(location.href);
+  const text = encodeURIComponent("Check out HB Smart Promo platform!");
+  let shareUrl="";
+  if(platform==='whatsapp') shareUrl=`https://api.whatsapp.com/send?text=${text}%20${url}`;
+  if(platform==='facebook') shareUrl=`https://www.facebook.com/sharer/sharer.php?u=${url}`;
+  if(platform==='twitter') shareUrl=`https://twitter.com/intent/tweet?url=${url}&text=${text}`;
+  window.open(shareUrl,'_blank');
+}
+
+/* AUTO LOGIN */
+if(uid){loadUser();}
+</script>
+</body>
+</html>
