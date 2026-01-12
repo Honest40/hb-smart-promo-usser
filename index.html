@@ -24,14 +24,14 @@ button { background:#0a7cff; color:#fff; border:none; cursor:pointer; padding:4p
 <h2>🚀 HB Smart Promo Platform</h2>
 <div class="notification" id="notification"></div>
 
-<!-- AUTH ONLY -->
+<!-- AUTH -->
 <div class="card" id="authBox">
   <input id="name" placeholder="Full Name">
   <input id="phone" placeholder="Phone Number">
   <button id="registerBtn">Login / Register</button>
 </div>
 
-<!-- EVERYTHING ELSE IS HIDDEN UNTIL BUTTON CLICK -->
+<!-- APP -->
 <div id="appContent" class="hidden">
   <button id="showDashboardBtn">Dashboard</button>
   <button id="showTasksBtn">Tasks</button>
@@ -76,14 +76,14 @@ button { background:#0a7cff; color:#fff; border:none; cursor:pointer; padding:4p
     <button id="sendReplyBtn">Send Reply</button>
   </div>
 
-  <!-- USER GUIDE & TERMS -->
+  <!-- USER GUIDE -->
   <div class="card hidden" id="userGuideContent">
     <h3>📖 User Guide & Terms and Conditions</h3>
     <ul>
       <li>Register or login with your phone number.</li>
       <li>Share referral link to earn clicks and balance.</li>
       <li>Complete tasks to earn rewards.</li>
-      <li>Request withdrawals when balance is enough.</li>
+      <li>Request withdrawals when balance is enough (K≥100).</li>
       <li>All actions are subject to platform terms and conditions.</li>
       <li>To share the app, use the social buttons below.</li>
     </ul>
@@ -103,137 +103,168 @@ const firebaseConfig = { apiKey: "AIzaSyBV3Gq6_Xe_i6C1uX8LKKjk-sNy2K13bII", auth
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
 
-const PAY_PER_CLICK=1;
-const MIN_WITHDRAW=50;
+const MIN_WITHDRAW = 100; // withdrawal now K100
 let uid = localStorage.getItem("uid");
 
 /* ELEMENTS */
-const authBox=document.getElementById("authBox"), registerBtn=document.getElementById("registerBtn"), appContent=document.getElementById("appContent"), showDashboardBtn=document.getElementById("showDashboardBtn"), showTasksBtn=document.getElementById("showTasksBtn"), showProfileBtn=document.getElementById("showProfileBtn"), showSupportBtn=document.getElementById("showSupportBtn"), showGuideBtn=document.getElementById("showGuideBtn"), logoutBtn=document.getElementById("logoutBtn"), dashboard=document.getElementById("dashboard"), uName=document.getElementById("uName"), clicks=document.getElementById("clicks"), balance=document.getElementById("balance"), refLink=document.getElementById("refLink"), copyBtn=document.getElementById("copyBtn"), withdrawBtn=document.getElementById("withdrawBtn"), tasksBox=document.getElementById("tasksBox"), tasksList=document.getElementById("tasksList"), profileBox=document.getElementById("profileBox"), profileName=document.getElementById("profileName"), dob=document.getElementById("dob"), contact=document.getElementById("contact"), locationInput=document.getElementById("location"), mobileMoney=document.getElementById("mobileMoney"), updateProfileBtn=document.getElementById("updateProfileBtn"), supportBox=document.getElementById("supportBox"), messagesBox=document.getElementById("messagesBox"), replyText=document.getElementById("replyText"), sendReplyBtn=document.getElementById("sendReplyBtn"), notification=document.getElementById("notification"), userGuideContent=document.getElementById("userGuideContent");
+const authBox = document.getElementById("authBox"), registerBtn = document.getElementById("registerBtn"), appContent = document.getElementById("appContent"),
+showDashboardBtn = document.getElementById("showDashboardBtn"), showTasksBtn = document.getElementById("showTasksBtn"), showProfileBtn = document.getElementById("showProfileBtn"),
+showSupportBtn = document.getElementById("showSupportBtn"), showGuideBtn = document.getElementById("showGuideBtn"), logoutBtn = document.getElementById("logoutBtn"),
+dashboard = document.getElementById("dashboard"), uName = document.getElementById("uName"), clicks = document.getElementById("clicks"), balance = document.getElementById("balance"),
+refLink = document.getElementById("refLink"), copyBtn = document.getElementById("copyBtn"), withdrawBtn = document.getElementById("withdrawBtn"),
+tasksBox = document.getElementById("tasksBox"), tasksList = document.getElementById("tasksList"),
+profileBox = document.getElementById("profileBox"), profileName = document.getElementById("profileName"), dob = document.getElementById("dob"),
+contact = document.getElementById("contact"), locationInput = document.getElementById("location"), mobileMoney = document.getElementById("mobileMoney"),
+updateProfileBtn = document.getElementById("updateProfileBtn"), supportBox = document.getElementById("supportBox"), messagesBox = document.getElementById("messagesBox"),
+replyText = document.getElementById("replyText"), sendReplyBtn = document.getElementById("sendReplyBtn"),
+notification = document.getElementById("notification"), userGuideContent = document.getElementById("userGuideContent");
 
-function showNotification(msg){ notification.innerText=msg; notification.style.display="block"; setTimeout(()=>{notification.style.display="none";},3000); }
+function showNotification(msg){
+  notification.innerText = msg; notification.style.display = "block";
+  setTimeout(()=>{notification.style.display="none";},3000);
+}
 
 /* REGISTER/LOGIN */
-registerBtn.addEventListener("click",async()=>{
-  const name=document.getElementById("name").value.trim();
-  const phone=document.getElementById("phone").value.trim();
-  if(!name||!phone)return alert("Fill all fields");
+registerBtn.addEventListener("click", async ()=>{
+  const name = document.getElementById("name").value.trim();
+  const phone = document.getElementById("phone").value.trim();
+  if(!name || !phone) return alert("Fill all fields");
 
-  const usersSnap=await get(ref(db,"users"));
-  let existingUid=null;
-  usersSnap.forEach(s=>{if(s.val().phone===phone)existingUid=s.key;});
-  if(existingUid){ uid=existingUid; localStorage.setItem("uid",uid); loadUser(); return; }
-  uid="U"+Date.now(); localStorage.setItem("uid",uid);
-  await set(ref(db,"users/"+uid),{name,phone,clicks:0,balance:0});
+  const usersSnap = await get(ref(db,"users"));
+  let existingUid = null;
+  usersSnap.forEach(s => { if(s.val().phone === phone) existingUid = s.key; });
+
+  if(existingUid){
+    uid = existingUid; localStorage.setItem("uid", uid);
+    loadUser();
+    return;
+  }
+
+  uid = "U"+Date.now();
+  localStorage.setItem("uid", uid);
+
+  await set(ref(db,"users/"+uid), { name, phone, clicks: 0, balance: 0 });
   loadUser();
 });
 
 /* LOAD USER */
 async function loadUser(){
-  if(!uid)return;
+  if(!uid) return;
   authBox.classList.add("hidden");
   appContent.classList.remove("hidden");
 
-  const userRef=ref(db,"users/"+uid);
-  onValue(userRef,snap=>{
-    if(!snap.exists())return;
-    const u=snap.val();
-    uName.innerText=u.name;
-    clicks.innerText=u.clicks||0;
-    balance.innerText=u.balance||0;
-    refLink.value=location.origin+location.pathname+"?ref="+uid;
+  const userRef = ref(db,"users/"+uid);
+  onValue(userRef, snap=>{
+    if(!snap.exists()) return;
+    const u = snap.val();
+    uName.innerText = u.name;
+    clicks.innerText = u.clicks || 0;
+    balance.innerText = u.balance || 0;
+    refLink.value = location.origin+location.pathname+"?ref="+uid;
 
-    profileName.value=u.name||"";
-    dob.value=u.dob||"";
-    contact.value=u.contact||"";
-    locationInput.value=u.location||"";
-    mobileMoney.value=u.mobileMoney||"";
+    profileName.value = u.name || "";
+    dob.value = u.dob || "";
+    contact.value = u.contact || "";
+    locationInput.value = u.location || "";
+    mobileMoney.value = u.mobileMoney || "";
   });
 
   loadTasks();
   loadSupportMessages();
 }
 
-/* TOGGLE ONE SECTION */
+/* SECTION TOGGLE */
 function toggleSection(section){
-  [dashboard,tasksBox,profileBox,supportBox,userGuideContent].forEach(s=>{
-    if(s!==section) s.classList.add("hidden");
-  });
+  [dashboard,tasksBox,profileBox,supportBox,userGuideContent].forEach(s=>{ if(s!==section) s.classList.add("hidden"); });
   section.classList.toggle("hidden");
 }
 
-showDashboardBtn.onclick=()=>{toggleSection(dashboard);}
-showTasksBtn.onclick=()=>{toggleSection(tasksBox);}
-showProfileBtn.onclick=()=>{toggleSection(profileBox);}
-showSupportBtn.onclick=()=>{toggleSection(supportBox);}
-showGuideBtn.onclick=()=>{toggleSection(userGuideContent);}
-logoutBtn.onclick=()=>{localStorage.removeItem("uid"); location.reload();}
+showDashboardBtn.onclick=()=>{ toggleSection(dashboard); }
+showTasksBtn.onclick=()=>{ toggleSection(tasksBox); }
+showProfileBtn.onclick=()=>{ toggleSection(profileBox); }
+showSupportBtn.onclick=()=>{ toggleSection(supportBox); }
+showGuideBtn.onclick=()=>{ toggleSection(userGuideContent); }
+logoutBtn.onclick=()=>{ localStorage.removeItem("uid"); location.reload(); }
 
 /* COPY LINK */
-copyBtn.addEventListener("click",()=>{refLink.select(); document.execCommand("copy"); showNotification("Referral link copied!");});
+copyBtn.addEventListener("click", ()=>{ refLink.select(); document.execCommand("copy"); showNotification("Referral link copied!"); });
 
 /* WITHDRAW */
-withdrawBtn.addEventListener("click",async()=>{
-  const snap=await get(ref(db,"users/"+uid));
-  const bal=snap.val().balance;
-  if(bal<MIN_WITHDRAW)return alert("Minimum withdrawal is K"+MIN_WITHDRAW);
-  await push(ref(db,"withdrawals"),{userId:uid,amount:bal,status:"pending",date:new Date().toISOString()});
-  await update(ref(db,"users/"+uid),{balance:0});
+withdrawBtn.addEventListener("click", async ()=>{
+  const snap = await get(ref(db,"users/"+uid));
+  const bal = snap.val().balance;
+  if(bal < MIN_WITHDRAW) return alert("Minimum withdrawal is K"+MIN_WITHDRAW);
+  await push(ref(db,"withdrawals"),{userId: uid, amount: bal, status:"pending", date: new Date().toISOString()});
+  await update(ref(db,"users/"+uid), { balance: 0 });
   showNotification("Withdrawal requested");
 });
 
-/* LOAD TASKS */
+/* LOAD TASKS (complete once per user) */
 async function loadTasks(){
-  const snap=await get(ref(db,"tasks"));
-  tasksList.innerHTML="";
-  if(!snap.exists())return;
+  const snap = await get(ref(db,"tasks"));
+  tasksList.innerHTML = "";
+  if(!snap.exists()) return;
+
+  const completionsSnap = await get(ref(db,"taskCompletions"));
+  const completedTasks = {};
+  if(completionsSnap.exists()){
+    completionsSnap.forEach(c=>{ if(c.val().userId===uid) completedTasks[c.val().taskId]=true; });
+  }
+
   snap.forEach(s=>{
-    const task=s.val(); if(!task.active)return;
-    const div=document.createElement("div"); div.classList.add("task-card");
-    div.innerHTML=`<h4>${task.title}</h4><p>${task.description}</p><p>Reward: K${task.reward}</p>${task.url?`<p>Link: <a href='${task.url}' target='_blank'>Visit</a></p>`:""}<button id='task-${s.key}'>Complete Task</button>`;
+    const task = s.val();
+    if(!task.active) return;
+
+    const div = document.createElement("div"); div.classList.add("task-card");
+    const isCompleted = completedTasks[s.key] ? " (Completed)" : "";
+    div.innerHTML = `<h4>${task.title}${isCompleted}</h4><p>${task.description}</p><p>Reward: K${task.reward}</p>${task.url?`<p>Link: <a href='${task.url}' target='_blank'>Visit</a></p>`:""}<button id='task-${s.key}'>Complete Task</button>`;
     tasksList.appendChild(div);
 
-    document.getElementById(`task-${s.key}`).addEventListener("click",async()=>{
-      await push(ref(db,"taskCompletions"),{taskId:s.key,userId:uid,timestamp:Date.now()});
-      const userSnap=await get(ref(db,"users/"+uid));
-      await update(ref(db,"users/"+uid),{balance:(userSnap.val().balance||0)+task.reward});
+    document.getElementById(`task-${s.key}`).addEventListener("click", async ()=>{
+      if(completedTasks[s.key]) return showNotification("You already completed this task");
+      await push(ref(db,"taskCompletions"),{taskId: s.key, userId: uid, timestamp: Date.now()});
+      const userSnap = await get(ref(db,"users/"+uid));
+      await update(ref(db,"users/"+uid), { balance: (userSnap.val().balance||0)+task.reward });
+      completedTasks[s.key] = true;
       showNotification(`Task completed! K${task.reward} added.`);
+      loadTasks(); // refresh tasks
     });
   });
 }
 
 /* PROFILE UPDATE */
-updateProfileBtn.addEventListener("click",async()=>{
+updateProfileBtn.addEventListener("click", async ()=>{
   await update(ref(db,"users/"+uid),{
-    name:profileName.value,
-    dob:dob.value,
-    contact:contact.value,
-    location:locationInput.value,
-    mobileMoney:mobileMoney.value
+    name: profileName.value,
+    dob: dob.value,
+    contact: contact.value,
+    location: locationInput.value,
+    mobileMoney: mobileMoney.value
   });
   showNotification("Profile updated successfully");
 });
 
-/* SUPPORT */
+/* SUPPORT MESSAGES */
 function loadSupportMessages(){
-  const msgsRef=ref(db,"messages");
-  onValue(msgsRef,snap=>{
+  const msgsRef = ref(db,"messages");
+  onValue(msgsRef, snap=>{
     messagesBox.innerHTML="";
     snap.forEach(m=>{
-      const msg=m.val();
+      const msg = m.val();
       if((msg.fromId===uid && msg.toId==="admin") || (msg.fromId==="admin" && msg.toId===uid)){
-        const p=document.createElement("p");
-        p.innerText=(msg.fromId===uid?"You: ":"Admin: ")+msg.text;
+        const p = document.createElement("p");
+        p.innerText = (msg.fromId===uid ? "You: " : "Admin: ") + msg.text;
         messagesBox.appendChild(p);
       }
     });
-    messagesBox.scrollTop=messagesBox.scrollHeight;
+    messagesBox.scrollTop = messagesBox.scrollHeight;
   });
 }
 
-sendReplyBtn.addEventListener("click",async()=>{
-  const text=replyText.value.trim();
-  if(!text)return;
-  await push(ref(db,"messages"),{fromId:uid,toId:"admin",text,timestamp:Date.now()});
+sendReplyBtn.addEventListener("click", async ()=>{
+  const text = replyText.value.trim();
+  if(!text) return;
+  await push(ref(db,"messages"),{fromId: uid, toId:"admin", text, timestamp: Date.now()});
   replyText.value="";
   showNotification("Reply sent");
 });
@@ -250,7 +281,7 @@ function shareApp(platform){
 }
 
 /* AUTO LOGIN */
-if(uid){loadUser();}
+if(uid) loadUser();
 </script>
 </body>
 </html>
